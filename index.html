@@ -5772,7 +5772,7 @@ function chooseStage(value,initial=false){
  for(const [id,state] of Object.entries({tG:stage==='now',tS:stage==='now',tP:stage==='now',tF:false,tL:false,tU:false,tC:true})){
    const button=document.getElementById(id);button.classList.toggle('on',state);button.textContent=state?'On':'Off';
  }
- chooseDifference(['falls','heights'].includes(differenceMode)?differenceMode:stage==='proposed'?'falls':'off',false);
+ chooseDifference(['falls','heights'].includes(differenceMode)?differenceMode:'off',false);
  if(!initial){
    setK(currentView==='toe'&&stage!=='before'?5:1);
    setView(currentView,true,true);camera.position.copy(oldEye);controls.target.copy(oldTarget);controls.update();
