@@ -136,7 +136,7 @@ body.clean #facts,body.clean #key,body.clean #opts,body.clean #legend,body.clean
   <div class="row"><span>2020 survey points</span><button id="t2020" aria-label="2020 survey points" aria-pressed="false">Off</button></div>
   <div class="row"><span>Stretch heights x5</span><button id="tK">Off</button></div>
   <div class="differenceChoice"><span>Colour by difference</span><div role="group" aria-label="Colour by difference"><button id="tO" class="on">Off</button><button id="tFalls">Falls</button><button id="tHeights">Heights</button><button id="tD">Today vs design</button><button id="tY">Today vs 2020 survey</button><button id="tChange">Proposed vs today</button></div></div><div id="mapBands">Amber from <button id="band40" class="on">1 in 40</button><button id="band35">1 in 35</button></div>
-  <div class="row" id="zoneRow" style="display:none"><span>Colour the fix zones</span><button id="tZ" class="on">On</button></div>
+  <div class="row" id="zoneRow" style="display:none"><span>Colour the fix zones</span><button id="tZ">Off</button></div>
   <div class="row"><span>Gate leaves and swing</span><button id="tL">Off</button></div>
   <div class="row"><span>See below ground</span><button id="tU">Off</button></div>
   <div class="row"><span>Surroundings</span><button id="tC" class="on">On</button></div>
@@ -5944,7 +5944,7 @@ fixMesh.material.onBeforeCompile=sh=>{
 };
 fixMesh.name='Proposed fix';fixMesh.receiveShadow=true;fixGroup.add(fixMesh);
 function applyZones(enabled){fixMesh.geometry.setAttribute('color',new T.Float32BufferAttribute(enabled?zonePaint:plainPaint,3))}
-applyZones(true);tog('tZ',applyZones);
+applyZones(false);tog('tZ',applyZones);
 window.__fix={proposedFix,fixAt,chainAt,pointAt,FIX,look:(e,t)=>flyTo({eye:e,tgt:t},true)};
 
 // ---------- hover and tap
