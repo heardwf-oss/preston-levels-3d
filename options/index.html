@@ -4969,7 +4969,18 @@ S.boxes.forEach((b,index)=>{
   // At real shared arrises use the visible face itself. A depth bias on
   // the nearly edge-on stair and landing faces can project through K10.
   if(b.cid){finish=finish.clone();finish.polygonOffset=false}
-  const sides=S.cornerSkin?.[index]||S.unitInterfaces?.sides[index];
+  let sides=S.cornerSkin?.[index]||S.unitInterfaces?.sides[index];
+  // Clip the upright slivers in the N11 render mesh to the C02 1A7 edge.
+  // Every affected face is within 0.2 mm of that line. Keep source data intact.
+  if(sides&&b.cid==='N11'){
+    const [x,z]=b.ring[0],dx=b.ring[9][0]-x,dz=b.ring[9][1]-z,L=Math.hypot(dx,dz);
+    sides={...sides,v:sides.v.map(p=>{
+      const a=p[0]-x,c=p[2]-z,t=(a*dx+c*dz)/(L*L);
+      if(t<-.000001||t>1.000001||Math.abs(a*dz-c*dx)>.0002*L)return p;
+      const top=b.topY[0]+t*(b.topY[9]-b.topY[0]);
+      return p[1]>top+.0006?[p[0],top,p[2]]:p;
+    })};
+  }
   if(sides){finish=finish.clone();finish.side=T.DoubleSide;}
   const geom=sides?concreteFaces(sides):b.m==='thr'?thresholdGeometry(b,index):prism(b,sharedCap,sharedBase);
   if(b.riserTop){
@@ -5790,9 +5801,44 @@ function upstandEdge(){if(upEdge)return upEdge;upEdge=[];const u=S.site.upstandR
 
  for(const [x,,z] of u.v){const c=chainAt(x,z);if(!c)continue;const k=Math.floor(c.ch);if(upEdge[k]===undefined||c.fromWall>upEdge[k])upEdge[k]=c.fromWall;}
  return upEdge}
+// Display only: the generic paving at Gate 2 contains nearly vertical
+// triangles along the N11/N12 edge. The path solids own the walking surface.
+// Join their upper edge to the wall without changing any level queries.
+function gate2PathEdge(){
+ const path=S.boxes.find(b=>b.cid==='N11'),ramp=S.boxes.find(b=>b.cid==='N12');
+ if(!path||!ramp)return null;
+ const a=path.ring[0],b=path.ring[9],end=ramp.ring[1];
+ const length=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/length,dz=(b[1]-a[1])/length;
+ const span=(end[0]-a[0])*dx+(end[1]-a[1])*dz;
+ function onJoin(x,z){
+  const run=(x-a[0])*dx+(z-a[1])*dz,across=(z-a[1])*dx-(x-a[0])*dz;
+  return run>=-.011&&run<=span+.0005&&across>=-.011&&across<=.001;
+ }
+ function append(out){
+  let edge=[[...a,path.topY[0]],[...b,path.topY[9]]];
+  if(choice===8){
+   const top=revised.shapes.find(item=>S.boxes[item.k]===path).top;
+   edge=top.v.filter(([x,h,z])=>Math.abs((z-a[1])*dx-(x-a[0])*dz)<.00001)
+    .map(([x,h,z])=>[x,z,h]).sort((u,v)=>(u[0]-v[0])*dx+(u[1]-v[1])*dz);
+  }
+  edge.push([...end,ramp.topY[1]]);
+  let prev;
+  for(const [x,z,h] of edge){
+   const inner=[x,h,z],outer=[x+.011*dz,h,z-.011*dx];
+   if(prev)out.push(...prev.inner,...inner,...outer,...prev.inner,...outer,...prev.outer);
+   prev={inner,outer};
+  }
+ }
+ return {onJoin,append};
+}
+
 function completedGeometry(after=false){
+ const wallJoin=gate2PathEdge();
+
  const correction=after?shelterFix.remaining:shelterFix.whole,omit=new Set(correction.drop);const g=after?sheet(S.proposal.rest):S.pavedDesign?sheet(S.pavedDesign):designGeometry,P=g.attributes.position,ix=g.index?g.index.array:null,n=ix?ix.length:P.count,out=[];
- for(let q=0;q+2<n;q+=3){if(omit.has(q/3))continue;const k=[0,1,2].map(j=>ix?ix[q+j]:q+j);const cx=k.reduce((t,j)=>t+P.getX(j),0)/3,cz=k.reduce((t,j)=>t+P.getZ(j),0)/3;
+ for(let q=0;q+2<n;q+=3){if(omit.has(q/3))continue;const k=[0,1,2].map(j=>ix?ix[q+j]:q+j);
+  if(wallJoin&&k.every(j=>wallJoin.onJoin(P.getX(j),P.getZ(j))))continue;
+  const cx=k.reduce((t,j)=>t+P.getX(j),0)/3,cz=k.reduce((t,j)=>t+P.getZ(j),0)/3;
   if(!inWorks(cx,cz))continue;
   // Asphalt stops at the promenade's seaward edge (about 12 m out along CH 0-80). Past CH 80 the C02 surface runs on over
   // the existing north terrace (14-18 m out); that is drawn as today's concrete, not as new asphalt (client, 11 Dec).
@@ -5812,6 +5858,7 @@ function completedGeometry(after=false){
   const q=sheet(part).toNonIndexed().attributes.position;
   for(let i=0;i<q.count;i++)out.push(q.getX(i),q.getY(i),q.getZ(i));
  }
+ if(wallJoin)wallJoin.append(out);
  if(S.southPaving){const q=sheet(after?S.proposal.restSouth:S.southPaving).toNonIndexed().attributes.position;
   for(let i=0;i<q.count;i++)out.push(q.getX(i),q.getY(i),q.getZ(i));}
  const h=new T.BufferGeometry();h.setAttribute('position',new T.Float32BufferAttribute(out,3));h.computeVertexNormals();return h}
@@ -5945,7 +5992,7 @@ function stageLayers(){
  hutGroup.visible=originalSteps.visible=regular&&before&&on('tC');
  completedSurface.visible=regular&&(planned||fixGroup.visible);terraceStep.visible=completedSurface.visible;
  if(completedSurface.visible){
-   const key=planned?'whole':'remaining';
+   const key=planned?'whole':choice===8?'eased':'remaining';
    completedSurface.geometry=completedSurface.userData[key]??=completedGeometry(proposed);
  }
  updateFixClip();
