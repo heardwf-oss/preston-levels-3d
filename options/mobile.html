@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Preston | Mobile surfacing comparison</title></head>
+<body><script>
+(async()=>{
+ const status=document.createElement('div');
+ status.style.cssText="position:fixed;inset:0;z-index:99999;background:#edf4f6;color:#17424a;font:28px Arial;padding:7%;overflow:auto";
+ document.body.append(status);
+ const progress=msg=>status.textContent="Preston promenade · "+msg;
+ let rows=[];
+ function fail(msg){
+  progress("3D unavailable · "+msg);
+  if(rows.length){
+   const pre=document.createElement('pre');
+   pre.style.fontSize="21px";
+   pre.textContent="Surface               Cut m³    Build-up m³    Cover mm\n"+rows.join("\n");
+   status.append(pre);
+  }
+  const retry=document.createElement("button");
+  retry.style.cssText="font:inherit;padding:14px;margin-top:28px";
+  retry.textContent="Retry";retry.onclick=()=>location.reload();status.append(retry);
+  document.body.append(status);
+ }
+ try {
+  progress("Downloading the seven options…");
+  const res=await fetch("./index.html");
+  if(!res.ok)throw Error("Download failed ("+res.status+")");
+  let html=await res.text();
+  progress("Reading survey and model…");
+  await new Promise(r=>setTimeout(r,40));
+  const start=html.indexOf("<script>const S = ");
+  const end=html.indexOf(";<\/script>",start);
+  if(start<0||end<0)throw Error("Unexpected viewer format");
+  window.S=JSON.parse(html.slice(start+18,end));
+  html=html.slice(0,start)+html.slice(end+10);
+  const doc=new DOMParser().parseFromString(html,"text/html");
+  html=null;
+  const scripts=[...doc.scripts].map(s=>{const code=s.textContent;s.remove();return code});
+  if(scripts.length!==2)throw Error("Unexpected script count");
+  document.head.append(...doc.querySelectorAll("style"));
+  document.body.replaceChildren(...doc.body.childNodes,status);
+  let app=scripts.pop();
+  const data=JSON.parse(app.split("const drainage=")[1].split(";const metrics=")[0]);
+  const names=JSON.parse(app.split("const names5=")[1].split(";")[0]);
+  rows=data.rates.slice(2).map((d,i)=>names[i+2].padEnd(21)+d.cutAll.toFixed(1).padStart(7)+d.layAll.toFixed(1).padStart(14)+Math.min(...data.coverData[i+1].map(x=>x.least)).toFixed(1).padStart(12));
+  progress("Preparing the 3D view…");
+  await new Promise(r=>setTimeout(r,40));
+  app=app.replaceAll("antialias:true","antialias:false")
+   .replace("reversedDepthBuffer:true","reversedDepthBuffer:false")
+   .replace("preserveDrawingBuffer:true","preserveDrawingBuffer:false")
+   .replace("window.devicePixelRatio||1, 2","window.devicePixelRatio||1, 1")
+   .replace("renderer.shadowMap.enabled = true","renderer.shadowMap.enabled = false")
+   .replace("4096, 4096","1024, 1024")
+   .replace("for(const a of verts){const key=","if(!strict)for(const a of verts){const key=")
+   .replace("loop();\nwindow.__ready","renderer.domElement.addEventListener('webglcontextlost',()=>window.showMobileError('Graphics memory unavailable'));loop();\nwindow.__ready");
+  window.showMobileError=fail;
+  let err;
+  const capture=e=>{err=e.message};
+  window.addEventListener('error',capture);
+  for(const code of [scripts[0],app]){
+   const script=document.createElement('script');script.textContent=code;
+   document.body.append(script);script.remove();
+   if(err)throw Error(err);
+  }
+  window.removeEventListener('error',capture);
+  if(!window.__ready)throw Error("Viewer could not start");
+  status.remove();
+ }catch(e){fail(e.message)}
+})();
+</script></body></html>
