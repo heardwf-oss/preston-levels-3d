@@ -128,10 +128,19 @@ body.checking :is(#facts,#key,#legend,#top,#opts,#note,#tip,#readout,#nav,#label
 #surveyTag{position:fixed;top:15px;left:calc(50% + 238px);transform:translateX(-50%);z-index:8;background:#fff;color:#183946;box-shadow:0 2px 12px #1c304530;border-radius:6px;padding:10px 20px;font-size:14px;line-height:1.5;text-align:center;white-space:nowrap;pointer-events:none}
 #surveyTag b{display:block;font-size:17px}
 #surveyTag span{color:#864506;font-size:13px}
-#surveyPins{pointer-events:none;position:fixed;inset:0;width:100%;height:100%;z-index:7;font:bold 13px Arial}
-#surveyPins text{fill:white}
-#surveyPins line{stroke-width:2}
-#surveyPins circle{stroke:white;stroke-width:2}
+#surveyPins{pointer-events:none;position:fixed;inset:0;width:100%;height:100%;z-index:7}
+#surveyLayers{display:flex;gap:6px;margin:10px 0 0}
+#surveyLayers button{border:1px solid #b7c6ce;color:#52636c;flex:1 0 auto;font-weight:600;padding:7px 6px}
+#surveyLayers button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+#surveyLayers button[aria-pressed=true]:before{content:'✓ ';font-weight:bold}
+#surveyLayers button[aria-pressed=false]{text-decoration:line-through}
+#surveyBox input{accent-color:#0c6264;vertical-align:middle;cursor:pointer;margin:0 5px 1px 0}
+#surveyBox tr[data-hidden=true] td button{color:#687881;text-decoration:line-through}
+#surveyBox td,#surveyBox th{padding:6px 5px}
+#surveyBox footer{padding:9px 15px}
+#surveyTabs{margin-top:8px}
+#surveyAll{position:fixed;top:15px;right:16px;z-index:9;padding:9px 14px;box-shadow:0 2px 8px #142c3e29;font-weight:600;color:#164050}
+#surveyHover{pointer-events:none;position:fixed;z-index:9;white-space:pre;background:#fff;color:#193b49;border-radius:5px;box-shadow:0 1px 9px #142c3e47;padding:7px 11px;font:600 13px/1.6 Arial}
 @media(max-height:760px){#surveyBox td{padding-top:5px;padding-bottom:5px}#surveyBox header{padding-top:10px}#surveyTabs{margin-top:7px}#surveySummary{margin-top:8px}}
 </style></head>
 <body>
@@ -139,13 +148,20 @@ body.checking :is(#facts,#key,#legend,#top,#opts,#note,#tip,#readout,#nav,#label
 <section id="surveyBox" class="panel" hidden aria-label="Centre Line vs KB">
 <header><button id="surveyBack">Back to model</button><h2>Centre Line vs KB</h2>
 <small id="surveyDates"></small>
+<div id="surveyLayers" role="group" aria-label="Show survey points">
+<button data-layer="kb" style="--ink:#194b95" aria-pressed="true">KB · 79</button>
+<button data-layer="cl" style="--ink:#007365" aria-pressed="true">Centre Line · 82</button>
+<button data-layer="hist" style="--ink:#814080" aria-pressed="true">2020 · 736</button>
+</div>
 <div id="surveyTabs"><button id="surveyNew">2026 checks</button><button id="surveyOld">2020 surface</button></div>
 <div id="surveySummary"></div><small id="surveyUnits"></small></header>
 <div id="surveyScroll"><table><thead></thead><tbody></tbody></table></div>
 <footer id="surveyFoot"></footer>
 </section>
 <div id="surveyTag" hidden aria-live="polite"></div>
-<svg id="surveyPins" style="display:none" aria-hidden="true"></svg>
+<button id="surveyAll" hidden>Whole site</button>
+<div id="surveyHover" hidden></div>
+<canvas id="surveyPins" style="display:none" aria-hidden="true"></canvas>
 
 <div id="app"></div>
 <div id="labels"></div>
@@ -6566,12 +6582,12 @@ const surveyCompare=(()=>{
   chooseStage('now',true);chooseDifference('off',false);switches({tP:false,tS:false,t2020:false});
   setView('overview',true);setK(1);
   document.body.classList.add('checking');box.hidden=false;tag.hidden=false;pins.style.display='block';
-  table(false,'TS0034');el('surveyBack').focus({preventScroll:true});
+  whole.hidden=false;table(false);overview();el('surveyBack').focus({preventScroll:true});
  }
  function close(){
   if(!state)return;
   releaseNavDrag();stopNavMotion();
-  const back=state;state=null;points=[];active=null;
+  whole.hidden=true;hover.hidden=true;pointer=null;last='';const back=state;state=null;points=[];active=null;
   document.body.classList.remove('checking');box.hidden=true;tag.hidden=true;pins.style.display='none';
   chooseStage(back.stage,true);switches(back.toggle);chooseDifference(back.differenceMode,false);
   setView(back.currentView,true,true);setK(back.K);previousScale=back.previousScale;
@@ -6581,7 +6597,7 @@ const surveyCompare=(()=>{
  }
  function row(r){
   const p=kb.get(r.id), missing=old&&r.old===null, val=missing?'—':old?(r.old/1000).toFixed(3):dec[r.cl].z.toFixed(3);
-  return '<tr data-id="'+r.id+'"><td><button title="Locate '+r.id+'">'+r.id+'</button></td><td>'+r.ch.toFixed(2)+'</td><td>'+p.z.toFixed(3)+'</td><td>'+val+'</td>'+(old?'':'<td>'+gap(r).toFixed(2)+'</td>')+'<td class="'+(!old&&r.id==='TS0034'?'warn':'')+'">'+(missing?'—':signed(diff(r)))+'</td></tr>';
+  return '<tr data-id="'+r.id+'" data-hidden="'+(!old&&muted.has(r.id))+'"><td>'+(old?'':'<input type="checkbox" aria-label="Show pair '+r.id+'" '+(muted.has(r.id)?'':'checked')+'>')+'<button title="Locate '+r.id+'">'+r.id+'</button></td><td>'+r.ch.toFixed(2)+'</td><td>'+p.z.toFixed(3)+'</td><td>'+val+'</td>'+(old?'':'<td>'+gap(r).toFixed(2)+'</td>')+'<td class="'+(!old&&r.id==='TS0034'?'warn':'')+'">'+(missing?'—':signed(diff(r)))+'</td></tr>';
  }
  function table(history,id){
   old=history;
@@ -6600,12 +6616,12 @@ const surveyCompare=(()=>{
   el('surveyUnits').textContent='Levels in m OD · + means KB is higher'+(old?'':' · Gap = horizontal distance');
   box.querySelector('thead').innerHTML='<tr><th>KB point</th><th>CH</th><th>KB</th><th>'+(old?'2020':'CL</th><th>Gap m')+'</th><th>Δ mm</th></tr>';
   box.querySelector('tbody').innerHTML=html;
-  el('surveyFoot').textContent=old?'2020 levels are interpolated at each KB ground point. Dashes show gaps in the original survey surface. Kerbs and walls may have changed.':'Select a row to locate both points. No pair shares the exact spot. The 4 ground pairs may be on different surfaces.';
+  el('surveyFoot').textContent=old?'Purple dots are measured. The table and * labels use the 2020 surface at each KB point. Dashes show gaps in that surface.':'Tick pairs to show them. Click a row to zoom. Points are offset and may be on different surfaces.';
   const selected=byId.get(id);
-  locate((old?oldRows:fresh).includes(selected)?selected:byId.get('TS0034'));
+  if((old?oldRows:fresh).includes(selected)&&(old||!muted.has(id)))locate(selected);else clearFocus();
   scroll.scrollTop=0;
   const cur=box.querySelector('[aria-current=true]');
-  if(cur.offsetTop+cur.offsetHeight>scroll.clientHeight)cur.scrollIntoView({block:'center'});
+  if(cur&&cur.offsetTop+cur.offsetHeight>scroll.clientHeight)cur.scrollIntoView({block:'center'});
  }
  function locate(r){
   active=r;const a=kb.get(r.id), b=old?null:dec[r.cl],missing=old&&r.old===null;
@@ -6616,7 +6632,7 @@ const surveyCompare=(()=>{
   points=[{v:new T.Vector3(...a.p),c:'#1a4a83',txt:'KB  '+a.z.toFixed(3)+' m'}];
   if(b)points.push({v:new T.Vector3(...b.p),c:'#007365',txt:'CL  '+b.z.toFixed(3)+' m'});
   else if(!missing)points.push({v:new T.Vector3(a.p[0],r.old/1000-datum,a.p[2]),c:'#724278',txt:'2020  '+(r.old/1000).toFixed(3)+' m'});
-  pins.innerHTML=points.map(p=>'<g><line stroke="'+p.c+'"/><circle r="5" fill="'+p.c+'"/><rect rx="5" width="120" height="29" fill="'+p.c+'"/><text text-anchor="middle">'+p.txt+'</text></g>').join('');
+  tag.hidden=!(show.kb&&show[old?'hist':'cl']);last='';
   releaseNavDrag();stopNavMotion();zoomRun=null;
   const mid=points[0].v.clone();if(b)mid.lerp(points[1].v,.5);
   const width=box.getBoundingClientRect().right+12,span=6.4,dist=span/(2*Math.tan(camera.fov*Math.PI/360)),u=width*.5*span/innerHeight;
@@ -6624,21 +6640,123 @@ const surveyCompare=(()=>{
   camera.position.copy(controls.target).add(new T.Vector3(.96*.18,Math.sqrt(1-.18*.18),.28*.18).multiplyScalar(dist));
   controls.update();
  }
+ const ctx=pins.getContext('2d'), hover=el('surveyHover'), whole=el('surveyAll');
+ const show={kb:true,cl:true,hist:true}, ink={kb:'#194b95',cl:'#007365',hist:'#814080'};
+ const muted=new Set(), linked=new Map(fresh.map(r=>[r.cl,r.id]));
+ const sources={hist:S.survey2020.map(p=>({p,z:datum+p[1]})),cl:dec,kb:[...kb.values()]};
+ const pos=new T.Vector3();
+ let last='',visibleDots=[],pointer=null;
+ function project(p){
+  pos.fromArray(p).project(camera);
+  return {x:(1+pos.x)*innerWidth/2,y:(1-pos.y)*innerHeight/2,valid:Math.abs(pos.z)<=1&&Math.abs(pos.x)<1&&Math.abs(pos.y)<1};
+ }
+ function clearFocus(){
+  active=null;tag.hidden=true;last='';
+  for(const tr of box.querySelectorAll('tr[data-id]'))tr.setAttribute('aria-current','false');
+ }
+ function overview(){
+  clearFocus();releaseNavDrag();stopNavMotion();zoomRun=null;
+  const left=box.getBoundingClientRect().right+16,w=Math.max(240,innerWidth-left);
+  const span=Math.max(99,149*innerHeight/w),dist=span/(2*Math.tan(camera.fov*Math.PI/360));
+  const shift=left*.5*span/innerHeight;
+  controls.target.set(.28*(-4-shift)+.96*.5,.38,-.96*(-4-shift)+.28*.5);
+  camera.position.copy(controls.target).add(new T.Vector3(.96*.06,Math.sqrt(1-.06*.06),.28*.06).multiplyScalar(dist));
+  controls.update();
+ }
+ function badge(x,y,text,col,tx,ty){
+  ctx.font='bold 13px Arial';const w=Math.ceil(ctx.measureText(text).width)+16;
+  tx=Math.max(w/2+6,Math.min(innerWidth-w/2-6,tx));ty=Math.max(18,Math.min(innerHeight-18,ty));
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty);
+  ctx.lineWidth=3;ctx.strokeStyle='#ffffffbc';ctx.stroke();ctx.lineWidth=1.5;ctx.strokeStyle=col;ctx.stroke();
+  ctx.beginPath();ctx.roundRect(tx-w/2,ty-12,w,24,5);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=1;ctx.stroke();
+  ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(text,tx,ty+4);
+ }
+ function labelChecks(){
+  if(old||!show.kb||!show.cl)return;
+  const left=box.getBoundingClientRect().right+40,right=innerWidth-40;
+  const marks=fresh.filter(r=>!muted.has(r.id)&&active!==r).map(r=>({r,...project(kb.get(r.id).p)})).filter(p=>p.valid&&p.x>left-35).sort((a,b)=>a.x-b.x);
+  for(const above of [true,false]){
+   const group=marks.filter(p=>p.r.id.startsWith('TRSH')===above);
+   if(!group.length)continue;
+   const step=Math.min(72,(right-left)/Math.max(1,group.length-1));
+   for(let i=0;i<group.length;i++){
+    const a=group[i];let x=a.x,n=1;
+    for(let j=i+1;j<group.length&&group[j].x-a.x<(j-i)*step;j++){x+=group[j].x-step*(j-i);n++}
+    a.tx=Math.min(right-(group.length-1-i)*step,Math.max(i?group[i-1].tx+step:left,x/n));
+   }
+   const line=above?Math.max(68,Math.min(...group.map(p=>p.y))-140):Math.min(innerHeight-32,Math.max(...group.map(p=>p.y))+132);
+   for(const {x,y,r,tx} of group)badge(x,y,signed(diff(r))+' mm',r.id==='TS0034'?'#974508':'#173c48',tx,line);
+  }
+ }
+ function detail(){
+  if(!active)return;
+  const a=kb.get(active.id), b=old?{p:[a.p[0],active.old/1000-datum,a.p[2]],z:active.old/1000}:dec[active.cl];
+  const p=project(a.p),q=project(b.p),dir=p.x<q.x?-1:1;
+  if(show.kb&&p.valid)badge(p.x,p.y,'KB  '+a.z.toFixed(3)+' m',ink.kb,p.x+dir*103,p.y+66);
+  if(show[old?'hist':'cl']&&(!old||active.old!==null)&&q.valid)badge(q.x,q.y,(old?'2020*  ':'CL  ')+b.z.toFixed(3)+' m',ink[old?'hist':'cl'],q.x-dir*103,q.y-66);
+ }
  function draw(){
   if(!state)return;
-  const xy=points.map(p=>p.v.clone().project(camera));
-  const left=xy.length===1||xy[0].x<=xy[1].x?0:1;
-  xy.forEach((v,i)=>{
-   const g=pins.children[i],x=(1+v.x)*innerWidth/2,y=(1-v.y)*innerHeight/2,dir=i===left?-1:1;
-   g.style.display=Math.abs(v.z)>1||Math.abs(v.x)>1||Math.abs(v.y)>1?'none':'';
-   const tx=x+dir*103,ty=y+(i===left?-66:66);
-   const set=(n,attrs)=>{for(const k in attrs)g.children[n].setAttribute(k,attrs[k])};
-   set(0,{x1:x,y1:y,x2:tx,y2:ty});set(1,{cx:x,cy:y});set(2,{x:tx-60,y:ty-15});set(3,{x:tx,y:ty+4});
-  });
+  const ratio=Math.min(devicePixelRatio||1,2),key=[innerWidth,innerHeight,ratio,...camera.matrixWorldInverse.elements,...camera.projectionMatrix.elements].map(x=>x.toFixed(7)).join(',');
+  if(key===last)return;last=key;
+  const pw=Math.round(innerWidth*ratio),ph=Math.round(innerHeight*ratio);
+  if(pins.width!==pw||pins.height!==ph){pins.width=pw;pins.height=ph}
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,innerWidth,innerHeight);
+  visibleDots=[];const drawn={};
+  for(const [layer,rows] of Object.entries(sources)){
+   drawn[layer]=0;
+   if(!show[layer])continue;
+   rows.forEach((r,i)=>{
+    const id=layer==='cl'?linked.get(i):r.id;
+    if(!old&&muted.has(id))return;
+    const p=project(r.p);if(!p.valid)return;
+    drawn[layer]++;
+    visibleDots.push({...p,r,layer,id});
+   });
+  }
+  pins.dataset.counts=JSON.stringify(drawn);
+  for(const {x,y,layer,id} of visibleDots){
+   const selected=id&&active?.id===id,rad=layer==='hist'?2.6:layer==='cl'?5:3.5;
+   ctx.beginPath();
+   if(layer==='cl'){ctx.moveTo(x,y-rad-1);ctx.lineTo(x+rad+1,y);ctx.lineTo(x,y+rad+1);ctx.lineTo(x-rad-1,y);ctx.closePath()}
+   else ctx.arc(x,y,selected?rad+1:rad,0,Math.PI*2);
+   ctx.fillStyle=ink[layer];ctx.globalAlpha=layer==='hist'?.78:1;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=selected?2:1.15;ctx.stroke();ctx.globalAlpha=1;
+  }
+  labelChecks();detail();showHover();
  }
- el('surveyNew').onclick=()=>table(false,active.id);el('surveyOld').onclick=()=>table(true,active.id);
+ function showHover(){
+  hover.hidden=true;if(!state||!pointer)return;
+  const {x,y}=pointer;
+  const hits=visibleDots.filter(d=>(d.x-x)**2+(d.y-y)**2<64).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
+  if(!hits.length)return;
+  hover.textContent=hits.slice(0,5).map(({r,layer})=>(layer==='hist'?'2020':layer==='cl'?'Centre Line':'KB '+r.id)+'   '+r.z.toFixed(3)+' m').join('\n');
+  hover.hidden=false;hover.style.left=Math.min(x+15,innerWidth-hover.offsetWidth-8)+'px';hover.style.top=Math.min(y+15,innerHeight-hover.offsetHeight-8)+'px';
+ }
+ renderer.domElement.addEventListener('pointermove',e=>{if(state){pointer=e.buttons?null:{x:e.clientX,y:e.clientY};showHover()}});
+ renderer.domElement.addEventListener('pointerleave',()=>{pointer=null;hover.hidden=true});
+ for(const b of box.querySelectorAll('[data-layer]')){
+  const name=b.dataset.layer;
+  b.onclick=()=>{
+   show[name]=!show[name];b.setAttribute('aria-pressed',String(show[name]));last='';
+   if(active)tag.hidden=!(show.kb&&show[old?'hist':'cl']);
+  };
+ }
+ whole.onclick=overview;
+ el('surveyNew').onclick=()=>table(false,active?.id);el('surveyOld').onclick=()=>table(true,active?.id);
  el('surveyOpen').onclick=open;el('surveyBack').onclick=close;
- scroll.onclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr)locate(byId.get(tr.dataset.id))};
+ scroll.onclick=e=>{
+  const tr=e.target.closest('tr[data-id]');if(!tr)return;
+  const id=tr.dataset.id;
+  if(e.target.matches('input')){
+   if(e.target.checked)muted.delete(id);else muted.add(id);
+   tr.dataset.hidden=String(muted.has(id));
+   if(active?.id===id)clearFocus();
+   last='';return;
+  }
+  if(!old&&muted.delete(id)){tr.querySelector('input').checked=true;tr.dataset.hidden='false'}
+  locate(byId.get(id));
+ };
+
  window.addEventListener('keydown',e=>{if(state&&/^(Escape|[1234hH])$/.test(e.key)&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.stopImmediatePropagation();if(e.key==='Escape')close()}},true);
  window.addEventListener('hashchange',()=>{if(new URLSearchParams(location.hash.slice(1)).has('surveys'))open()});
  return {open,draw};
